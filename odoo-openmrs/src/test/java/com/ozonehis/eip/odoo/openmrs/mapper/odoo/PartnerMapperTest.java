@@ -7,6 +7,9 @@
  */
 package com.ozonehis.eip.odoo.openmrs.mapper.odoo;
 
+import static com.ozonehis.eip.odoo.openmrs.mapper.odoo.PartnerMapper.PERSON_ATTRIBUTE_EXTENSION;
+import static com.ozonehis.eip.odoo.openmrs.mapper.odoo.PartnerMapper.PERSON_ATTRIBUTE_TYPE_EXTENSION;
+import static com.ozonehis.eip.odoo.openmrs.mapper.odoo.PartnerMapper.PERSON_ATTRIBUTE_VALUE_EXTENSION;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.Mockito.when;
@@ -81,6 +84,7 @@ class PartnerMapperTest {
         assertEquals(2, partner.getPartnerStateId());
         assertEquals("Test Address Line 1", partner.getPartnerStreet());
         assertEquals("1997-12-29", partner.getPartnerBirthDate());
+        assertEquals("+1-555-0100", partner.getPartnerPhone());
     }
 
     @Test
@@ -125,6 +129,20 @@ class PartnerMapperTest {
         assertEquals("Test Address Line 1", partner.getPartnerStreet());
     }
 
+    @Test
+    public void whenPatientHasAnotherPersonAttributeThenShouldNotMapItAsPhoneNumber() {
+        Patient patient = getPatient();
+        patient.getExtension().clear();
+        patient.addExtension()
+                .setUrl(PERSON_ATTRIBUTE_EXTENSION)
+                .addExtension(new Extension(PERSON_ATTRIBUTE_TYPE_EXTENSION, new StringType("Some Other Attribute")))
+                .addExtension(new Extension(PERSON_ATTRIBUTE_VALUE_EXTENSION, new StringType("not-a-phone-number")));
+
+        Partner partner = partnerMapper.toOdoo(patient);
+
+        assertNull(partner.getPartnerPhone());
+    }
+
     private static Patient getPatient() {
         Patient patient = new Patient();
         patient.setId("123");
@@ -137,6 +155,10 @@ class PartnerMapperTest {
                 new HumanName().setFamily("Doe").addGiven("John").setText("John Doe")));
         patient.setIdentifier(Collections.singletonList(
                 new Identifier().setUse(Identifier.IdentifierUse.OFFICIAL).setValue("10IDH12H")));
+        patient.addExtension()
+                .setUrl(PERSON_ATTRIBUTE_EXTENSION)
+                .addExtension(new Extension(PERSON_ATTRIBUTE_TYPE_EXTENSION, new StringType("Telephone Number")))
+                .addExtension(new Extension(PERSON_ATTRIBUTE_VALUE_EXTENSION, new StringType("+1-555-0100")));
         patient.setAddress(Collections.singletonList(getFhirAddress()));
         return patient;
     }

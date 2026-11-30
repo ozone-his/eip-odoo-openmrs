@@ -20,6 +20,7 @@ import com.ozonehis.eip.odoo.openmrs.model.Partner;
 import java.util.Collections;
 import org.apache.camel.Exchange;
 import org.hl7.fhir.r4.model.Address;
+import org.hl7.fhir.r4.model.ContactPoint;
 import org.hl7.fhir.r4.model.Patient;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -109,6 +110,50 @@ class PatientProcessorTest extends BaseProcessorTest {
         // Assert
         assertEquals(exchange.getMessage().getHeader(HEADER_FHIR_EVENT_TYPE), "u");
         verify(partnerMapper, times(1)).toOdoo(patient);
+    }
+
+    @Test
+    void shouldPreserveExistingPartnerPhoneWhenPatientHasNoTelecom() {
+        Patient patient = new Patient();
+        patient.setId(PATIENT_ID);
+
+        Partner partner = new Partner();
+        partner.setPartnerRef(PATIENT_ID);
+
+        Partner fetchedPartner = new Partner();
+        fetchedPartner.setPartnerId(12);
+        fetchedPartner.setPartnerPhone("+1-555-0100");
+
+        Exchange exchange = createExchange(patient, "u");
+        when(partnerMapper.toOdoo(patient)).thenReturn(partner);
+        when(partnerHandler.getPartnerByID(partner.getPartnerRef())).thenReturn(fetchedPartner);
+
+        patientProcessor.process(exchange);
+
+        assertEquals("+1-555-0100", exchange.getMessage().getBody(Partner.class).getPartnerPhone());
+    }
+
+    @Test
+    void shouldUpdateExistingPartnerPhoneFromPatientTelecom() {
+        Patient patient = new Patient();
+        patient.setId(PATIENT_ID);
+        patient.addTelecom().setSystem(ContactPoint.ContactPointSystem.PHONE).setValue("+1-555-0199");
+
+        Partner partner = new Partner();
+        partner.setPartnerRef(PATIENT_ID);
+        partner.setPartnerPhone("+1-555-0199");
+
+        Partner fetchedPartner = new Partner();
+        fetchedPartner.setPartnerId(12);
+        fetchedPartner.setPartnerPhone("+1-555-0100");
+
+        Exchange exchange = createExchange(patient, "u");
+        when(partnerMapper.toOdoo(patient)).thenReturn(partner);
+        when(partnerHandler.getPartnerByID(partner.getPartnerRef())).thenReturn(fetchedPartner);
+
+        patientProcessor.process(exchange);
+
+        assertEquals("+1-555-0199", exchange.getMessage().getBody(Partner.class).getPartnerPhone());
     }
 
     @Test

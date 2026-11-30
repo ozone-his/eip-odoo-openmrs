@@ -16,10 +16,12 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import lombok.Setter;
+import org.apache.commons.lang3.StringUtils;
 import org.hl7.fhir.r4.model.Element;
 import org.hl7.fhir.r4.model.Extension;
 import org.hl7.fhir.r4.model.Identifier;
 import org.hl7.fhir.r4.model.Patient;
+import org.hl7.fhir.r4.model.StringType;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
@@ -32,6 +34,15 @@ public class PartnerMapper implements ToOdooMapping<Patient, Partner> {
     private static final String ADDRESS1_EXTENSION = "http://fhir.openmrs.org/ext/address#address1";
 
     private static final String ADDRESS2_EXTENSION = "http://fhir.openmrs.org/ext/address#address2";
+
+    protected static final String PERSON_ATTRIBUTE_EXTENSION = "http://fhir.openmrs.org/ext/person-attribute";
+
+    protected static final String PERSON_ATTRIBUTE_TYPE_EXTENSION = "http://fhir.openmrs.org/ext/person-attribute-type";
+
+    protected static final String PERSON_ATTRIBUTE_VALUE_EXTENSION =
+            "http://fhir.openmrs.org/ext/person-attribute-value";
+
+    private static final String PHONE_NUMBER_ATTRIBUTE_TYPE = "Telephone Number";
 
     @Autowired
     private CountryHandler countryHandler;
@@ -55,8 +66,29 @@ public class PartnerMapper implements ToOdooMapping<Patient, Partner> {
         partner.setPartnerBirthDate(
                 OdooUtils.convertEEEMMMddDateToOdooFormat(patient.getBirthDate().toString()));
 
+        addPhoneNumber(patient, partner);
         addAddress(patient, partner);
         return partner;
+    }
+
+    protected void addPhoneNumber(Patient patient, Partner partner) {
+        patient.getExtension().stream()
+                .filter(extension -> PERSON_ATTRIBUTE_EXTENSION.equals(extension.getUrl()))
+                .filter(Extension::hasExtension)
+                .filter(extension -> {
+                    Extension typeExtension = extension.getExtensionByUrl(PERSON_ATTRIBUTE_TYPE_EXTENSION);
+                    return typeExtension != null
+                            && typeExtension.hasValue()
+                            && PHONE_NUMBER_ATTRIBUTE_TYPE.equalsIgnoreCase(
+                                    typeExtension.getValue().toString());
+                })
+                .map(extension -> extension.getExtensionByUrl(PERSON_ATTRIBUTE_VALUE_EXTENSION))
+                .filter(valueExtension -> valueExtension != null && valueExtension.hasValue())
+                .filter(valueExtension -> valueExtension.getValue() instanceof StringType)
+                .map(valueExtension -> ((StringType) valueExtension.getValue()).getValue())
+                .filter(StringUtils::isNotBlank)
+                .findFirst()
+                .ifPresent(partner::setPartnerPhone);
     }
 
     protected Optional<String> getPreferredPatientIdentifier(Patient patient) {

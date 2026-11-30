@@ -43,6 +43,9 @@ public class Partner implements OdooResource {
     @JsonProperty("zip")
     private String partnerZip;
 
+    @JsonProperty("phone")
+    private String partnerPhone;
+
     @JsonProperty("country_id")
     private Integer partnerCountryId;
 
