@@ -19,6 +19,7 @@ import com.ozonehis.eip.odoo.openmrs.model.Partner;
 import com.ozonehis.eip.odoo.openmrs.model.SaleOrder;
 import com.ozonehis.eip.odoo.openmrs.model.SaleOrderLine;
 import lombok.Setter;
+import lombok.extern.slf4j.Slf4j;
 import org.apache.camel.CamelExecutionException;
 import org.apache.camel.Exchange;
 import org.apache.camel.Message;
@@ -31,6 +32,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
+@Slf4j
 @Component
 @Setter
 public class EncounterProcessor implements Processor {
@@ -69,7 +71,8 @@ public class EncounterProcessor implements Processor {
                 String resourceUuid =
                         body instanceof Encounter encounter ? encounter.getIdPart() : message.getBody(String.class);
                 if (resourceUuid == null || resourceUuid.isBlank()) {
-                    throw new EIPException("Encounter delete event has no resource UUID");
+                    log.warn("Encounter delete event has no resource UUID");
+                    return;
                 }
                 SaleOrderLine saleOrderLine = saleOrderLineHandler.getDraftSaleOrderLineByResourceUuid(resourceUuid);
                 if (saleOrderLine != null) {
