@@ -19,6 +19,7 @@ import java.util.Calendar;
 import java.util.Collections;
 import java.util.Date;
 import org.hl7.fhir.r4.model.Address;
+import org.hl7.fhir.r4.model.ContactPoint;
 import org.hl7.fhir.r4.model.Extension;
 import org.hl7.fhir.r4.model.HumanName;
 import org.hl7.fhir.r4.model.Identifier;
@@ -123,6 +124,115 @@ class PartnerMapperTest {
         assertEquals("12345", partner.getPartnerZip());
         assertEquals(1, partner.getPartnerCountryId());
         assertEquals("Test Address Line 1", partner.getPartnerStreet());
+    }
+
+    @Test
+    public void shouldNotMapPatientPhoneByDefault() {
+        // Setup
+        Patient patient = getPatient();
+        patient.addTelecom(new ContactPoint()
+                .setSystem(ContactPoint.ContactPointSystem.PHONE)
+                .setValue("+1 555 0100"));
+
+        // Act
+        Partner partner = partnerMapper.toOdoo(patient);
+
+        // Assert
+        assertNull(partner.getPartnerPhone());
+    }
+
+    @Test
+    public void shouldMapPatientPhoneWithoutSystemToPartnerPhone() {
+        // Setup: OpenMRS sends the phone attribute as a telecom with no system and no use
+        partnerMapper.setPatientPhoneSyncEnabled(true);
+        Patient patient = getPatient();
+        patient.addTelecom(new ContactPoint().setValue(" +1 555 0100 "));
+
+        // Act
+        Partner partner = partnerMapper.toOdoo(patient);
+
+        // Assert
+        assertEquals("+1 555 0100", partner.getPartnerPhone());
+    }
+
+    @Test
+    public void shouldMapPatientPhoneWithPhoneSystemToPartnerPhone() {
+        // Setup
+        partnerMapper.setPatientPhoneSyncEnabled(true);
+        Patient patient = getPatient();
+        patient.addTelecom(new ContactPoint()
+                .setSystem(ContactPoint.ContactPointSystem.PHONE)
+                .setValue("+1 555 0101"));
+
+        // Act
+        Partner partner = partnerMapper.toOdoo(patient);
+
+        // Assert
+        assertEquals("+1 555 0101", partner.getPartnerPhone());
+    }
+
+    @Test
+    public void whenPatientHasNoTelecomThenPartnerPhoneShouldBeNull() {
+        // Setup
+        partnerMapper.setPatientPhoneSyncEnabled(true);
+        Patient patient = getPatient();
+
+        // Act
+        Partner partner = partnerMapper.toOdoo(patient);
+
+        // Assert
+        assertNull(partner.getPartnerPhone());
+    }
+
+    @Test
+    public void whenPatientPhoneIsBlankThenPartnerPhoneShouldBeNull() {
+        // Setup
+        partnerMapper.setPatientPhoneSyncEnabled(true);
+        Patient patient = getPatient();
+        patient.addTelecom(new ContactPoint().setValue("   "));
+        patient.addTelecom(new ContactPoint().setSystem(ContactPoint.ContactPointSystem.PHONE));
+
+        // Act
+        Partner partner = partnerMapper.toOdoo(patient);
+
+        // Assert
+        assertNull(partner.getPartnerPhone());
+    }
+
+    @Test
+    public void shouldSkipTelecomWhoseSystemIsNotAPhone() {
+        // Setup
+        partnerMapper.setPatientPhoneSyncEnabled(true);
+        Patient patient = getPatient();
+        patient.addTelecom(new ContactPoint()
+                .setSystem(ContactPoint.ContactPointSystem.EMAIL)
+                .setValue("someone@example.org"));
+        patient.addTelecom(new ContactPoint()
+                .setSystem(ContactPoint.ContactPointSystem.URL)
+                .setValue("https://example.org"));
+
+        // Act
+        Partner partner = partnerMapper.toOdoo(patient);
+
+        // Assert
+        assertNull(partner.getPartnerPhone());
+    }
+
+    @Test
+    public void shouldMapFirstPhoneAfterSkippingAnEmail() {
+        // Setup
+        partnerMapper.setPatientPhoneSyncEnabled(true);
+        Patient patient = getPatient();
+        patient.addTelecom(new ContactPoint()
+                .setSystem(ContactPoint.ContactPointSystem.EMAIL)
+                .setValue("someone@example.org"));
+        patient.addTelecom(new ContactPoint().setValue("+1 555 0102"));
+
+        // Act
+        Partner partner = partnerMapper.toOdoo(patient);
+
+        // Assert
+        assertEquals("+1 555 0102", partner.getPartnerPhone());
     }
 
     private static Patient getPatient() {

@@ -15,12 +15,15 @@ import com.ozonehis.eip.odoo.openmrs.model.Partner;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import lombok.Setter;
+import org.hl7.fhir.r4.model.ContactPoint;
 import org.hl7.fhir.r4.model.Element;
 import org.hl7.fhir.r4.model.Extension;
 import org.hl7.fhir.r4.model.Identifier;
 import org.hl7.fhir.r4.model.Patient;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 @Setter
@@ -32,6 +35,14 @@ public class PartnerMapper implements ToOdooMapping<Patient, Partner> {
     private static final String ADDRESS1_EXTENSION = "http://fhir.openmrs.org/ext/address#address1";
 
     private static final String ADDRESS2_EXTENSION = "http://fhir.openmrs.org/ext/address#address2";
+
+    // OpenMRS sends the phone number person attribute as a telecom without a system, so a missing system counts as
+    // a phone.
+    private static final Set<ContactPoint.ContactPointSystem> PHONE_SYSTEMS =
+            Set.of(ContactPoint.ContactPointSystem.PHONE, ContactPoint.ContactPointSystem.SMS);
+
+    @Value("${odoo.openmrs.enable.patient.phone.sync:false}")
+    private boolean patientPhoneSyncEnabled;
 
     @Autowired
     private CountryHandler countryHandler;
@@ -54,6 +65,9 @@ public class PartnerMapper implements ToOdooMapping<Patient, Partner> {
         partner.setPartnerName(patientName);
         partner.setPartnerBirthDate(
                 OdooUtils.convertEEEMMMddDateToOdooFormat(patient.getBirthDate().toString()));
+        if (patientPhoneSyncEnabled) {
+            partner.setPartnerPhone(getPatientPhone(patient).orElse(null));
+        }
 
         addAddress(patient, partner);
         return partner;
@@ -64,6 +78,15 @@ public class PartnerMapper implements ToOdooMapping<Patient, Partner> {
                 .filter(identifier -> identifier.getUse() == Identifier.IdentifierUse.OFFICIAL)
                 .findFirst()
                 .map(Identifier::getValue);
+    }
+
+    protected Optional<String> getPatientPhone(Patient patient) {
+        return patient.getTelecom().stream()
+                .filter(telecom -> !telecom.hasSystem() || PHONE_SYSTEMS.contains(telecom.getSystem()))
+                .map(ContactPoint::getValue)
+                .filter(value -> value != null && !value.isBlank())
+                .map(String::trim)
+                .findFirst();
     }
 
     protected Optional<String> getPatientName(Patient patient) {
