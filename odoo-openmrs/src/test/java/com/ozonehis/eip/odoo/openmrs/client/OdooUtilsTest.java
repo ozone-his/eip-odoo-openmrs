@@ -11,6 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.mockito.Mockito.when;
 
+import com.ozonehis.eip.odoo.openmrs.model.Partner;
 import com.ozonehis.eip.odoo.openmrs.model.SaleOrder;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
@@ -71,5 +72,23 @@ class OdooUtilsTest {
         assertEquals("draft", result.get("state"));
         assertFalse(result.containsKey("company_id"));
         assertFalse(result.containsKey("partner_id"));
+    }
+
+    @Test
+    void shouldWritePartnerPhoneOnlyWhenPresent() throws Exception {
+        // Setup
+        Partner withPhone = new Partner();
+        withPhone.setPartnerRef("patient-1");
+        withPhone.setPartnerPhone("+1 555 0100");
+        Partner withoutPhone = new Partner();
+        withoutPhone.setPartnerRef("patient-2");
+
+        // Act
+        Map<String, Object> withPhoneMap = odooUtils.convertObjectToMap(withPhone);
+        Map<String, Object> withoutPhoneMap = odooUtils.convertObjectToMap(withoutPhone);
+
+        // Verify
+        assertEquals("+1 555 0100", withPhoneMap.get("phone"));
+        assertFalse(withoutPhoneMap.containsKey("phone"));
     }
 }
