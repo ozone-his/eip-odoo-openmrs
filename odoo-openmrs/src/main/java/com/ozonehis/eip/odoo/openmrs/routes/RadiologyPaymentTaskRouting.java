@@ -12,21 +12,31 @@ import lombok.Setter;
 import org.apache.camel.LoggingLevel;
 import org.apache.camel.builder.RouteBuilder;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 @Setter
 @Component
 public class RadiologyPaymentTaskRouting extends RouteBuilder {
 
+    static final String ROUTE_ID = "radiology-payment-task-poll";
+
     private static final String SCHEDULE = "scheduler:radiology-payment-task-poll?initialDelay=60000&delay=30000";
+
+    @Value("${odoo.openmrs.enable.radiology.payment.task:false}")
+    private boolean enabled;
 
     @Autowired
     private RadiologyPaymentTaskProcessor radiologyPaymentTaskProcessor;
 
     @Override
     public void configure() {
+        if (!enabled) {
+            log.info("Radiology payment Task poll is disabled (odoo.openmrs.enable.radiology.payment.task=false)");
+            return;
+        }
         from(SCHEDULE)
-                .routeId("radiology-payment-task-poll")
+                .routeId(ROUTE_ID)
                 .log(LoggingLevel.INFO, "Polling for active radiology ServiceRequests to check Odoo payment status...")
                 .process(radiologyPaymentTaskProcessor)
                 .log(LoggingLevel.INFO, "Radiology payment Task check complete.")
