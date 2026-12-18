@@ -12,6 +12,7 @@ import static com.ozonehis.eip.odoo.openmrs.Constants.SNOMED_SYSTEM_IDENTIFIER;
 
 import com.ozonehis.eip.odoo.openmrs.mapper.ToOdooMapping;
 import com.ozonehis.eip.odoo.openmrs.model.SaleOrderLine;
+import java.math.BigDecimal;
 import lombok.extern.slf4j.Slf4j;
 import org.hl7.fhir.r4.model.Dosage;
 import org.hl7.fhir.r4.model.MedicationRequest;
@@ -20,11 +21,29 @@ import org.hl7.fhir.r4.model.Reference;
 import org.hl7.fhir.r4.model.Resource;
 import org.hl7.fhir.r4.model.ServiceRequest;
 import org.hl7.fhir.r4.model.SupplyRequest;
+import org.hl7.fhir.r4.model.Timing;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 @Slf4j
 @Component
 public class SaleOrderLineMapper<R extends Resource> implements ToOdooMapping<R, SaleOrderLine> {
+
+    static final String DEFAULT_ORDERER_LABEL = "Orderer:";
+
+    /**
+     * The label before the orderer's name in the line text.
+     */
+    @Value("${odoo.orderer.label:" + DEFAULT_ORDERER_LABEL + "}")
+    private String ordererLabel = DEFAULT_ORDERER_LABEL;
+
+    /**
+     * Optional labels for the duration unit in the line text, e.g. {@code d=day|days,wk=week|weeks}, keyed by the
+     * FHIR unit code (s, min, h, d, wk, mo, a), as singular|plural. Empty keeps the display of the FHIR unit, which is
+     * English and singular ("5 day").
+     */
+    @Value("${odoo.duration.unit.labels:}")
+    private String durationUnitLabels;
 
     @Override
     public SaleOrderLine toOdoo(R resource) {
@@ -33,7 +52,7 @@ public class SaleOrderLineMapper<R extends Resource> implements ToOdooMapping<R,
             saleOrderLine.setSaleOrderLineProductUomQty(1.0f); // default quantity is 1 for serviceRequests.
             String requesterDisplay = serviceRequest.getRequester().getDisplay();
             String serviceDisplay = serviceRequest.getCode().getText();
-            saleOrderLine.setSaleOrderLineName(serviceDisplay + " | Orderer: " + requesterDisplay);
+            saleOrderLine.setSaleOrderLineName(serviceDisplay + ordererText(requesterDisplay));
 
         } else if (resource instanceof MedicationRequest medicationRequest) {
             if (medicationRequest.hasDispenseRequest()) {
@@ -55,7 +74,7 @@ public class SaleOrderLineMapper<R extends Resource> implements ToOdooMapping<R,
             String medicationDisplay =
                     medicationRequest.getMedicationReference().getDisplay();
             saleOrderLine.setSaleOrderLineName(medicationDisplay + " | "
-                    + constructDosageInstructionsText(medicationRequest) + " | Orderer: " + requesterDisplay);
+                    + constructDosageInstructionsText(medicationRequest) + ordererText(requesterDisplay));
 
         } else if (resource instanceof SupplyRequest supplyRequest) {
             log.info("In SaleOrderLineMapper {}", supplyRequest.getQuantity());
@@ -69,7 +88,7 @@ public class SaleOrderLineMapper<R extends Resource> implements ToOdooMapping<R,
             String requesterDisplay = supplyRequest.getRequester().getDisplay();
             Reference supplyRequestReference = (Reference) supplyRequest.getItem();
             String supplyRequestDisplay = supplyRequestReference.getDisplay();
-            saleOrderLine.setSaleOrderLineName(supplyRequestDisplay + " | Orderer: " + requesterDisplay);
+            saleOrderLine.setSaleOrderLineName(supplyRequestDisplay + ordererText(requesterDisplay));
         } else {
             throw new IllegalArgumentException("Sale Order Mapper Unsupported resource type: "
                     + resource.getClass().getName());
@@ -114,15 +133,33 @@ public class SaleOrderLineMapper<R extends Resource> implements ToOdooMapping<R,
                                 && dosage.getTiming().getRepeat().getDuration() != null
                                 && dosage.getTiming().getRepeat().getDurationUnit() != null
                         ? dosage.getTiming().getRepeat().getDuration().toString() + " "
-                                + dosage.getTiming()
-                                        .getRepeat()
-                                        .getDurationUnit()
-                                        .getDisplay()
+                                + durationLabel(
+                                        dosage.getTiming().getRepeat().getDurationUnit(),
+                                        dosage.getTiming().getRepeat().getDuration())
                         : null);
 
         appendWithConditionalHyphen(dosageInstructions, dosage.getText());
 
         return dosageInstructions.toString();
+    }
+
+    String ordererText(String requesterDisplay) {
+        String label = ordererLabel == null || ordererLabel.isBlank() ? DEFAULT_ORDERER_LABEL : ordererLabel.trim();
+        return " | " + label + " " + requesterDisplay;
+    }
+
+    String durationLabel(Timing.UnitsOfTime unit, BigDecimal duration) {
+        if (durationUnitLabels != null && !durationUnitLabels.isBlank()) {
+            for (String entry : durationUnitLabels.split(",")) {
+                String[] codeAndLabels = entry.trim().split("=", 2);
+                if (codeAndLabels.length == 2 && codeAndLabels[0].trim().equals(unit.toCode())) {
+                    String[] forms = codeAndLabels[1].split("\\|", 2);
+                    boolean singular = duration != null && duration.compareTo(BigDecimal.ONE) == 0;
+                    return (singular || forms.length == 1 ? forms[0] : forms[1]).trim();
+                }
+            }
+        }
+        return unit.getDisplay();
     }
 
     private void appendWithConditionalHyphen(StringBuilder builder, String text) {
