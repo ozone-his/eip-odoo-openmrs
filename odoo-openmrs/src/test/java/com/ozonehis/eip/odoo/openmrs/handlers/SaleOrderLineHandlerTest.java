@@ -67,6 +67,12 @@ class SaleOrderLineHandlerTest {
 
     private static final String PRODUCT_UOM_ID = "16";
 
+    private static final String MILLILITER = "162376AAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+
+    private static final String GRAM = "snomed_ct-258682000";
+
+    private static final String TABLET = "1513AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+
     @AfterAll
     public static void close() throws Exception {
         mocksCloser.close();
@@ -233,6 +239,59 @@ class SaleOrderLineHandlerTest {
         assertNotNull(result);
         assertEquals(5.0f, saleOrderLine.getSaleOrderLineProductUomQty());
         assertEquals(999, saleOrderLine.getSaleOrderLineProductUom());
+    }
+
+    @Test
+    public void shouldBillOneContainerWhenTheDispensingUnitMeasuresAnAmount() {
+        saleOrderLineHandler.setPerContainerUoms(" " + MILLILITER + " , " + GRAM);
+
+        SaleOrderLine result = buildMedicationLine(10.0f, MILLILITER);
+
+        assertEquals(1.0f, result.getSaleOrderLineProductUomQty());
+        assertEquals(999, result.getSaleOrderLineProductUom());
+    }
+
+    @Test
+    public void shouldBillTheCountWhenTheDispensingUnitCountsContainersOrTablets() {
+        saleOrderLineHandler.setPerContainerUoms(MILLILITER + "," + GRAM);
+
+        SaleOrderLine result = buildMedicationLine(20.0f, TABLET);
+
+        assertEquals(20.0f, result.getSaleOrderLineProductUomQty());
+    }
+
+    @Test
+    public void shouldBillThePrescribedQuantityWhenNoPerContainerUnitIsConfigured() {
+        saleOrderLineHandler.setPerContainerUoms("");
+
+        SaleOrderLine result = buildMedicationLine(10.0f, MILLILITER);
+
+        assertEquals(10.0f, result.getSaleOrderLineProductUomQty());
+    }
+
+    private SaleOrderLine buildMedicationLine(float quantity, String unit) {
+        Resource resource = new MedicationRequest();
+        Uom uom = new Uom();
+        uom.setUomResId(999);
+        SaleOrder saleOrder = new SaleOrder();
+        saleOrder.setOrderId(ORDER_ID);
+        Product product = new Product();
+        product.setProductResId(PRODUCT_ID);
+        SaleOrderLine saleOrderLine = odooUtils.convertToObject(
+                getSaleOrderLineMap(1, "Paracetamol Syrup | 10 Milliliter", ORDER_ID, PRODUCT_ID, quantity, unit),
+                SaleOrderLine.class);
+        when(productHandler.getProduct(resource)).thenReturn(product);
+        when(odooClient.searchAndRead(
+                        Constants.SALE_ORDER_LINE_MODEL,
+                        asList(asList("order_id", "=", ORDER_ID), asList("product_id", "=", PRODUCT_ID)),
+                        null))
+                .thenReturn(new Object[] {});
+        when(saleOrderLineMapper.toOdoo(resource)).thenReturn(saleOrderLine);
+        when(uomHandler.getUom(unit)).thenReturn(uom);
+
+        SaleOrderLine result = saleOrderLineHandler.buildSaleOrderLineIfProductExists(resource, saleOrder);
+        assertNotNull(result);
+        return result;
     }
 
     public Map<String, Object> getSaleOrderLineMap(
