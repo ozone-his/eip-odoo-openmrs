@@ -12,6 +12,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.ozonehis.eip.odoo.openmrs.model.SaleOrderLine;
+import java.math.BigDecimal;
 import java.util.Collections;
 import java.util.List;
 import org.hl7.fhir.r4.model.CodeableConcept;
@@ -28,6 +29,7 @@ import org.hl7.fhir.r4.model.Timing;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
 
 class SaleOrderLineMapperTest {
 
@@ -232,5 +234,51 @@ class SaleOrderLineMapperTest {
     public void shouldThrowExceptionForUnsupportedResourceType() {
         Resource unsupportedResource = new Patient();
         assertThrows(IllegalArgumentException.class, () -> saleOrderLineMapper.toOdoo(unsupportedResource));
+    }
+
+    @Test
+    public void shouldUseTheConfiguredOrdererLabel() {
+        ReflectionTestUtils.setField(saleOrderLineMapper, "ordererLabel", "Requested by");
+
+        ServiceRequest serviceRequest = new ServiceRequest();
+        serviceRequest.setCode(new CodeableConcept().setText(COMPLETE_BLOOD_COUNT_DISPLAY));
+        serviceRequest.setRequester(new Reference().setDisplay("John Doe"));
+        assertEquals(
+                COMPLETE_BLOOD_COUNT_DISPLAY + " | Requested by John Doe",
+                saleOrderLineMapper.toOdoo(serviceRequest).getSaleOrderLineName());
+
+        SupplyRequest supplyRequest = new SupplyRequest();
+        supplyRequest.setItem(new Reference().setDisplay(ADHESIVE_DISPLAY));
+        supplyRequest.setRequester(new Reference().setDisplay("John Doe"));
+        assertEquals(
+                ADHESIVE_DISPLAY + " | Requested by John Doe",
+                saleOrderLineMapper.toOdoo(supplyRequest).getSaleOrderLineName());
+    }
+
+    @Test
+    public void shouldUseTheDefaultOrdererLabelWhenNoneIsConfigured() {
+        assertEquals(" | Orderer: John Doe", saleOrderLineMapper.ordererText("John Doe"));
+
+        ReflectionTestUtils.setField(saleOrderLineMapper, "ordererLabel", " ");
+        assertEquals(" | Orderer: John Doe", saleOrderLineMapper.ordererText("John Doe"));
+    }
+
+    @Test
+    public void shouldUseTheConfiguredDurationUnitLabels() {
+        ReflectionTestUtils.setField(saleOrderLineMapper, "durationUnitLabels", "d=day|days, wk=week|weeks, h=hrs");
+
+        assertEquals("days", saleOrderLineMapper.durationLabel(Timing.UnitsOfTime.D, BigDecimal.valueOf(5)));
+        assertEquals("day", saleOrderLineMapper.durationLabel(Timing.UnitsOfTime.D, BigDecimal.ONE));
+        assertEquals("weeks", saleOrderLineMapper.durationLabel(Timing.UnitsOfTime.WK, BigDecimal.valueOf(2)));
+        // one form only is used for singular and plural
+        assertEquals("hrs", saleOrderLineMapper.durationLabel(Timing.UnitsOfTime.H, BigDecimal.valueOf(6)));
+        // a unit that is not listed keeps the display of the FHIR unit
+        assertEquals("month", saleOrderLineMapper.durationLabel(Timing.UnitsOfTime.MO, BigDecimal.valueOf(3)));
+    }
+
+    @Test
+    public void shouldUseTheFhirDisplayOfTheDurationUnitWhenNoLabelIsConfigured() {
+        assertEquals("day", saleOrderLineMapper.durationLabel(Timing.UnitsOfTime.D, BigDecimal.valueOf(5)));
+        assertEquals("week", saleOrderLineMapper.durationLabel(Timing.UnitsOfTime.WK, BigDecimal.ONE));
     }
 }
