@@ -16,6 +16,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import lombok.Setter;
+import org.apache.commons.lang3.StringUtils;
+import org.hl7.fhir.r4.model.ContactPoint;
 import org.hl7.fhir.r4.model.Element;
 import org.hl7.fhir.r4.model.Extension;
 import org.hl7.fhir.r4.model.Identifier;
@@ -55,8 +57,18 @@ public class PartnerMapper implements ToOdooMapping<Patient, Partner> {
         partner.setPartnerBirthDate(
                 OdooUtils.convertEEEMMMddDateToOdooFormat(patient.getBirthDate().toString()));
 
+        addPhoneNumber(patient, partner);
         addAddress(patient, partner);
         return partner;
+    }
+
+    protected void addPhoneNumber(Patient patient, Partner partner) {
+        partner.setPartnerPhone("");
+        patient.getTelecom().stream()
+                .map(ContactPoint::getValue)
+                .filter(StringUtils::isNotBlank)
+                .findFirst()
+                .ifPresent(partner::setPartnerPhone);
     }
 
     protected Optional<String> getPreferredPatientIdentifier(Patient patient) {

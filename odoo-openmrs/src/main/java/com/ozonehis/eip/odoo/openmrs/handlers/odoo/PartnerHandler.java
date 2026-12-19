@@ -57,6 +57,7 @@ public class PartnerHandler {
                 "street2",
                 "city",
                 "zip",
+                "phone",
                 "active",
                 "comment",
                 odooCustomerDobField,

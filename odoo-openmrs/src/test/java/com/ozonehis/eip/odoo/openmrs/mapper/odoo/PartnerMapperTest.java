@@ -19,6 +19,7 @@ import java.util.Calendar;
 import java.util.Collections;
 import java.util.Date;
 import org.hl7.fhir.r4.model.Address;
+import org.hl7.fhir.r4.model.ContactPoint;
 import org.hl7.fhir.r4.model.Extension;
 import org.hl7.fhir.r4.model.HumanName;
 import org.hl7.fhir.r4.model.Identifier;
@@ -81,6 +82,7 @@ class PartnerMapperTest {
         assertEquals(2, partner.getPartnerStateId());
         assertEquals("Test Address Line 1", partner.getPartnerStreet());
         assertEquals("1997-12-29", partner.getPartnerBirthDate());
+        assertEquals("+1-555-0100", partner.getPartnerPhone());
     }
 
     @Test
@@ -125,6 +127,39 @@ class PartnerMapperTest {
         assertEquals("Test Address Line 1", partner.getPartnerStreet());
     }
 
+    @Test
+    public void whenPatientHasNonPhoneTelecomThenShouldMapPhoneNumber() {
+        Patient patient = getPatient();
+        patient.getTelecom().clear();
+        patient.addTelecom().setSystem(ContactPoint.ContactPointSystem.EMAIL).setValue("john@example.com");
+
+        Partner partner = partnerMapper.toOdoo(patient);
+
+        assertEquals("john@example.com", partner.getPartnerPhone());
+    }
+
+    @Test
+    public void shouldSetPartnerPhone() {
+        Patient patient = getPatient();
+        Partner partner = new Partner();
+
+        partnerMapper.addPhoneNumber(patient, partner);
+
+        assertEquals("+1-555-0100", partner.getPartnerPhone());
+    }
+
+    @Test
+    public void whenPatientHasNoTelecomThenShouldClearPartnerPhone() {
+        Patient patient = getPatient();
+        patient.getTelecom().clear();
+        Partner partner = new Partner();
+        partner.setPartnerPhone("+1-555-0100");
+
+        partnerMapper.addPhoneNumber(patient, partner);
+
+        assertEquals("", partner.getPartnerPhone());
+    }
+
     private static Patient getPatient() {
         Patient patient = new Patient();
         patient.setId("123");
@@ -137,6 +172,7 @@ class PartnerMapperTest {
                 new HumanName().setFamily("Doe").addGiven("John").setText("John Doe")));
         patient.setIdentifier(Collections.singletonList(
                 new Identifier().setUse(Identifier.IdentifierUse.OFFICIAL).setValue("10IDH12H")));
+        patient.addTelecom().setSystem(ContactPoint.ContactPointSystem.PHONE).setValue("+1-555-0100");
         patient.setAddress(Collections.singletonList(getFhirAddress()));
         return patient;
     }
