@@ -7,9 +7,6 @@
  */
 package com.ozonehis.eip.odoo.openmrs.mapper.odoo;
 
-import static com.ozonehis.eip.odoo.openmrs.mapper.odoo.PartnerMapper.PERSON_ATTRIBUTE_EXTENSION;
-import static com.ozonehis.eip.odoo.openmrs.mapper.odoo.PartnerMapper.PERSON_ATTRIBUTE_TYPE_EXTENSION;
-import static com.ozonehis.eip.odoo.openmrs.mapper.odoo.PartnerMapper.PERSON_ATTRIBUTE_VALUE_EXTENSION;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.Mockito.when;
@@ -22,6 +19,7 @@ import java.util.Calendar;
 import java.util.Collections;
 import java.util.Date;
 import org.hl7.fhir.r4.model.Address;
+import org.hl7.fhir.r4.model.ContactPoint;
 import org.hl7.fhir.r4.model.Extension;
 import org.hl7.fhir.r4.model.HumanName;
 import org.hl7.fhir.r4.model.Identifier;
@@ -130,17 +128,36 @@ class PartnerMapperTest {
     }
 
     @Test
-    public void whenPatientHasAnotherPersonAttributeThenShouldNotMapItAsPhoneNumber() {
+    public void whenPatientHasNonPhoneTelecomThenShouldMapPhoneNumber() {
         Patient patient = getPatient();
-        patient.getExtension().clear();
-        patient.addExtension()
-                .setUrl(PERSON_ATTRIBUTE_EXTENSION)
-                .addExtension(new Extension(PERSON_ATTRIBUTE_TYPE_EXTENSION, new StringType("Some Other Attribute")))
-                .addExtension(new Extension(PERSON_ATTRIBUTE_VALUE_EXTENSION, new StringType("not-a-phone-number")));
+        patient.getTelecom().clear();
+        patient.addTelecom().setSystem(ContactPoint.ContactPointSystem.EMAIL).setValue("john@example.com");
 
         Partner partner = partnerMapper.toOdoo(patient);
 
-        assertNull(partner.getPartnerPhone());
+        assertEquals("john@example.com", partner.getPartnerPhone());
+    }
+
+    @Test
+    public void shouldSetPartnerPhone() {
+        Patient patient = getPatient();
+        Partner partner = new Partner();
+
+        partnerMapper.addPhoneNumber(patient, partner);
+
+        assertEquals("+1-555-0100", partner.getPartnerPhone());
+    }
+
+    @Test
+    public void whenPatientHasNoTelecomThenShouldClearPartnerPhone() {
+        Patient patient = getPatient();
+        patient.getTelecom().clear();
+        Partner partner = new Partner();
+        partner.setPartnerPhone("+1-555-0100");
+
+        partnerMapper.addPhoneNumber(patient, partner);
+
+        assertEquals("", partner.getPartnerPhone());
     }
 
     private static Patient getPatient() {
@@ -155,10 +172,7 @@ class PartnerMapperTest {
                 new HumanName().setFamily("Doe").addGiven("John").setText("John Doe")));
         patient.setIdentifier(Collections.singletonList(
                 new Identifier().setUse(Identifier.IdentifierUse.OFFICIAL).setValue("10IDH12H")));
-        patient.addExtension()
-                .setUrl(PERSON_ATTRIBUTE_EXTENSION)
-                .addExtension(new Extension(PERSON_ATTRIBUTE_TYPE_EXTENSION, new StringType("Telephone Number")))
-                .addExtension(new Extension(PERSON_ATTRIBUTE_VALUE_EXTENSION, new StringType("+1-555-0100")));
+        patient.addTelecom().setSystem(ContactPoint.ContactPointSystem.PHONE).setValue("+1-555-0100");
         patient.setAddress(Collections.singletonList(getFhirAddress()));
         return patient;
     }
