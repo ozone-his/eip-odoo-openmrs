@@ -35,15 +35,6 @@ public class PartnerMapper implements ToOdooMapping<Patient, Partner> {
 
     private static final String ADDRESS2_EXTENSION = "http://fhir.openmrs.org/ext/address#address2";
 
-    protected static final String PERSON_ATTRIBUTE_EXTENSION = "http://fhir.openmrs.org/ext/person-attribute";
-
-    protected static final String PERSON_ATTRIBUTE_TYPE_EXTENSION = "http://fhir.openmrs.org/ext/person-attribute-type";
-
-    protected static final String PERSON_ATTRIBUTE_VALUE_EXTENSION =
-            "http://fhir.openmrs.org/ext/person-attribute-value";
-
-    private static final String PHONE_NUMBER_ATTRIBUTE_TYPE = "Telephone Number";
-
     @Autowired
     private CountryHandler countryHandler;
 
